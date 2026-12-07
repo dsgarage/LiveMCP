@@ -75,10 +75,10 @@ def op_browser_search(cs, args):
             "has_uri": any(r["uri"] is not None for r in results)}
 
 
-def _find(browser, key, by_name):
+def _find(browser, key, by_name, roots=None):
     state = {"visits": 0, "cut": False}
     partial = None
-    for rname, root in _roots(browser, DEFAULT_ROOTS):
+    for rname, root in _roots(browser, roots or DEFAULT_ROOTS):
         for item, path in _walk(root, rname, 1, 8, state):
             if not getattr(item, "is_loadable", False):
                 continue
@@ -107,7 +107,12 @@ def op_browser_load(cs, args):
     browser = get_app().browser
     if not hasattr(browser, "load_item"):
         raise OpError("この Live の browser に load_item がありません")
-    item = _find(browser, key, by_name)
+    # 全 root を順に歩くと samples / sounds で走査上限に達するので、探す root を絞る
+    roots = args.get("roots")
+    if not roots and not by_name:
+        head = key.split("#", 1)[0].split(":")[-1].lower() if key.startswith("query:") else key.split("/", 1)[0]
+        roots = [head] if head in DEFAULT_ROOTS else None
+    item = _find(browser, key, by_name, roots)
     if item is None:
         raise OpError("見つかりません: %s" % key)
     ops_track.op_track_select(cs, {"index": args["track_index"], "type": args.get("type", "track")})
