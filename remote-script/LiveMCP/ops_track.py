@@ -6,18 +6,26 @@ from __future__ import absolute_import
 from .ops_core import OpError, get_app, get_track, require_args, check_index
 
 
+def _attr(obj, name, default=None):
+    # Live は return/master の arm などで AttributeError ではなく RuntimeError を投げる
+    try:
+        return getattr(obj, name, default)
+    except RuntimeError:
+        return default
+
+
 def _track_type(song, track, kind):
     if kind in ("return", "master"):
         return kind
-    if getattr(track, "is_foldable", False):
+    if _attr(track, "is_foldable", False):
         return "group"
-    return "midi" if getattr(track, "has_midi_input", False) else "audio"
+    return "midi" if _attr(track, "has_midi_input", False) else "audio"
 
 
 def _group_index(song, track):
-    if not getattr(track, "is_grouped", False):
+    if not _attr(track, "is_grouped", False):
         return None
-    g = getattr(track, "group_track", None)
+    g = _attr(track, "group_track", None)
     if g is None:
         return None
     for i, t in enumerate(song.tracks):
@@ -30,13 +38,13 @@ def _describe(song, track, index, kind):
     return {
         "index": index,
         "name": track.name,
-        "color_index": getattr(track, "color_index", None),
+        "color_index": _attr(track, "color_index", None),
         "type": _track_type(song, track, kind),
-        "is_grouped": bool(getattr(track, "is_grouped", False)),
+        "is_grouped": bool(_attr(track, "is_grouped", False)),
         "group_index": _group_index(song, track) if kind == "track" else None,
-        "mute": getattr(track, "mute", None),
-        "solo": getattr(track, "solo", None),
-        "arm": getattr(track, "arm", None),
+        "mute": _attr(track, "mute", None),
+        "solo": _attr(track, "solo", None),
+        "arm": _attr(track, "arm", None),
         "devices": [d.name for d in track.devices],
     }
 
