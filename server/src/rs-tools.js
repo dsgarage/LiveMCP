@@ -12,22 +12,29 @@ const FLAG_SHIFT = 0x20000;
 
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const tracksOf = (r) => (Array.isArray(r) ? r : (r && r.tracks) || []);
+const allTracksOf = (r) => (Array.isArray(r) ? r : (r && r.tracks) || []);
+// 通常トラックだけ（RS は return / master も混ぜて返し、return の index は return 内の番号）
+const tracksOf = (r) => allTracksOf(r).filter((t) => !t || (t.type !== "return" && t.type !== "master"));
 const isGroup = (t) => !!t && (t.type === "group" || t.is_foldable === true);
 
-// selection.read の結果から選択中の index 集合を作る
-// （[bool,...] / [{index, selected|is_part_of_selection}] / {selected:[index]} / {tracks:[...]} を受ける）
+// selection.read の結果から、選択中の通常トラックの index 集合を作る。
+// RS の形: {tracks:[{index,type,name,selected}], selected:[{index,type,name,selected:true}]}
+// （type は "track" / "return" / "master"）。番号の配列や [bool] も受ける
 function selectedIndices(r) {
   const out = new Set();
+  const isTrack = (e) => !e.type || e.type === "track";
   if (r && !Array.isArray(r) && Array.isArray(r.selected)) {
-    r.selected.forEach((i) => out.add(i));
+    for (const e of r.selected) {
+      if (typeof e === "number") out.add(e);
+      else if (e && isTrack(e) && typeof e.index === "number") out.add(e.index);
+    }
     return out;
   }
   const list = Array.isArray(r) ? r : (r && r.tracks) || [];
   list.forEach((e, i) => {
     if (typeof e === "boolean") {
       if (e) out.add(i);
-    } else if (e && (e.selected === true || e.is_part_of_selection === true)) {
+    } else if (e && isTrack(e) && (e.selected === true || e.is_part_of_selection === true)) {
       out.add(typeof e.index === "number" ? e.index : i);
     }
   });
@@ -119,7 +126,7 @@ function registerRsTools(
     async (args) => {
       const state = await rs.call("state");
       const tracks = await rs.call("tracks.list", args && args.detail === "full" ? { detail: "full" } : {});
-      return ok({ ...(state && typeof state === "object" ? state : { state }), tracks: tracksOf(tracks) });
+      return ok({ ...(state && typeof state === "object" ? state : { state }), tracks: allTracksOf(tracks) });
     }
   );
 
@@ -465,11 +472,11 @@ function registerRsTools(
 
   pass("live.transport.play", "transport.play", "再生する");
   pass("live.transport.stop", "transport.stop", "停止する");
-  pass("live.transport.tempo", "transport.tempo", "テンポを読む/設定する", { bpm: z.number().optional() });
+  pass("live.transport.tempo", "transport.tempo", "テンポを読む/設定する", { tempo: z.number().optional() });
   pass("live.transport.metronome", "transport.metronome", "メトロノームを読む/設定する", {
-    on: z.boolean().optional(),
+    enabled: z.boolean().optional(),
   });
-  pass("live.transport.record", "transport.record", "録音を読む/設定する", { on: z.boolean().optional() });
+  pass("live.transport.record", "transport.record", "録音を読む/設定する", { enabled: z.boolean().optional() });
   pass("live.transport.current_song_time", "transport.current_song_time", "現在位置（拍）を読む/設定する", {
     time: z.number().optional(),
   });
