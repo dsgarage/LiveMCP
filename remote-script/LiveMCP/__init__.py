@@ -18,10 +18,10 @@ import traceback
 
 from _Framework.ControlSurface import ControlSurface
 
-from . import ops, ops_core, ops_track, ops_browser, ops_clip
+from . import ops, ops_core, ops_track, ops_browser, ops_clip, ops_device
 
 PORT = 3362  # 3360 = M4L 版、3361 = Probe
-_RELOAD_ORDER = (ops_core, ops_track, ops_browser, ops_clip, ops)
+_RELOAD_ORDER = (ops_core, ops_track, ops_browser, ops_clip, ops_device, ops)
 
 
 def create_instance(c_instance):

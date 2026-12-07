@@ -74,8 +74,14 @@ class Vector(list):
 
 
 class FakeParam(object):
-    def __init__(self, v=0.0):
+    def __init__(self, v=0.0, name="P", lo=0.0, hi=1.0, items=None):
         self.value = v
+        self.name = name
+        self.min = lo
+        self.max = hi
+        self.is_quantized = items is not None
+        if items is not None:
+            self.value_items = tuple(items)
 
 
 class FakeMixer(object):
@@ -88,7 +94,10 @@ class FakeMixer(object):
 class FakeDevice(object):
     def __init__(self, name):
         self.name = name
-        self.parameters = Vector([FakeParam(1.0), FakeParam(2.0)])
+        self.class_name = "Operator"
+        self.is_active = True
+        self.parameters = Vector([FakeParam(0.5, "Device On"), FakeParam(0.2, "Filter Freq"),
+                                  FakeParam(1, "Wave", 0, 2, ["Sine", "Saw", "Square"])])
 
 
 class FakeTrack(object):
@@ -106,6 +115,9 @@ class FakeTrack(object):
         self.devices = Vector([FakeDevice("Operator")])
         self.clip_slots = Vector([FakeSlot(), FakeSlot()])
         self.is_part_of_selection = False
+
+    def delete_device(self, i):
+        del self.devices[i]
 
 
 class FakeNote(object):
@@ -655,6 +667,55 @@ class ClipOpsTest(unittest.TestCase):
         self.assertTrue(call(self.cs, "transport.metronome", {"enabled": True})["result"]["metronome"])
         self.assertEqual(call(self.cs, "transport.current_song_time", {"time": 4})["result"]
                          ["current_song_time"], 4)
+
+
+class DeviceOpsTest(unittest.TestCase):
+    def setUp(self):
+        self.cs = make_cs()
+
+    def test_list_and_params(self):
+        r = call(self.cs, "device.list", {"track": 0})["result"]["devices"]
+        self.assertEqual(r, [{"index": 0, "name": "Operator", "class_name": "Operator",
+                              "is_active": True, "parameter_count": 3}])
+        ps = call(self.cs, "device.params", {"track": 0, "device": 0})["result"]["params"]
+        self.assertEqual(ps[1]["name"], "Filter Freq")
+        self.assertNotIn("value_items", ps[1])
+        self.assertTrue(ps[2]["is_quantized"])
+        self.assertEqual(ps[2]["value_items"], ["Sine", "Saw", "Square"])
+        r = call(self.cs, "device.list", {"track": 0, "type": "return"})
+        self.assertTrue(r["ok"])
+        self.assertFalse(call(self.cs, "device.list", {"track": 99})["ok"])
+        self.assertFalse(call(self.cs, "device.params", {"track": 0, "device": 5})["ok"])
+
+    def test_set_param_resolution_and_range(self):
+        a = {"track": 0, "device": 0}
+        r = call(self.cs, "device.set_param", dict(a, param=1, value=0.7))
+        self.assertEqual(r["result"], {"param": 1, "name": "Filter Freq", "value": 0.7})
+        r = call(self.cs, "device.set_param", dict(a, param="Filter Freq", value=0.1))
+        self.assertEqual(r["result"]["value"], 0.1)
+        r = call(self.cs, "device.set_param", dict(a, param="filter freq", value=0.3))
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["result"]["param"], 1)
+        self.assertFalse(call(self.cs, "device.set_param", dict(a, param="nope", value=0))["ok"])
+        self.assertFalse(call(self.cs, "device.set_param", dict(a, param=9, value=0))["ok"])
+        r = call(self.cs, "device.set_param", dict(a, param=1, value=1.5))
+        self.assertFalse(r["ok"])
+        self.assertIn("範囲外", r["error"])
+        self.assertFalse(call(self.cs, "device.set_param", dict(a, param=1, value=-0.1))["ok"])
+        self.assertEqual(self.cs._song.tracks[0].devices[0].parameters[1].value, 0.3)
+        # quantized は index 値の範囲で検査
+        self.assertTrue(call(self.cs, "device.set_param", dict(a, param="Wave", value=2))["ok"])
+        self.assertFalse(call(self.cs, "device.set_param", dict(a, param="Wave", value=3))["ok"])
+        self.assertFalse(call(self.cs, "device.set_param", dict(a, param=1, value="x"))["ok"])
+
+    def test_delete(self):
+        r = call(self.cs, "device.delete", {"track": 0, "device": 0})
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(len(self.cs._song.tracks[0].devices), 0)
+        self.assertFalse(call(self.cs, "device.delete", {"track": 0, "device": 0})["ok"])
+        t = self.cs._song.tracks[1]
+        t.__class__ = type("NoDel", (object,), {})  # delete_device の無い Track
+        self.assertFalse(call(self.cs, "device.delete", {"track": 1, "device": 0})["ok"])
 
 
 class SocketHandleTest(unittest.TestCase):

@@ -5,9 +5,9 @@ from __future__ import absolute_import
 
 import traceback
 
-from . import ops_core, ops_track, ops_browser, ops_clip
+from . import ops_core, ops_track, ops_browser, ops_clip, ops_device
 
-_MODULES = (ops_core, ops_track, ops_browser, ops_clip)
+_MODULES = (ops_core, ops_track, ops_browser, ops_clip, ops_device)
 
 OPS = {}
 for _m in _MODULES:
